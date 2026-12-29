@@ -1,4 +1,6 @@
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/common/widgets/ios_scroll_diag.dart'
+    show IosScrollDiagFlags;
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/font_utils.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -33,7 +35,8 @@ abstract final class ThemeUtils {
     bool isDark = false,
   }) {
     final fontWeight = Pref.appFontWeight;
-    final fontFamily = FontUtils.fontFamily;
+    final fontFamily =
+        IosScrollDiagFlags.overrideFontFamily ?? FontUtils.fontFamily;
 
     TextTheme? textTheme;
     if (fontWeight != .normal) {
@@ -61,6 +64,7 @@ abstract final class ThemeUtils {
       useMaterial3: true,
       colorScheme: colorScheme,
       fontFamily: fontFamily,
+      fontFamilyFallback: IosScrollDiagFlags.overrideFontFallback,
       textTheme: textTheme,
       appBarTheme: AppBarTheme(
         elevation: 0,

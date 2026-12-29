@@ -1,3 +1,5 @@
+import CoreText
+import Darwin
 import Flutter
 import QuartzCore
 import UIKit
@@ -114,6 +116,44 @@ final class ScrollDiagPlugin: NSObject, FlutterPlugin {
     }
   }
 
+  private func benchCoreText() -> String {
+    let samples: [String] = (0..<20).map { i in
+      "测试标题\(i)：靠爹上位逼疯欧盟，装修风格指南中古风详解与高性能测试视频！"
+    }
+
+    func measure(_ label: String, font: UIFont?) -> String {
+      guard let f = font else { return "\(label):nil" }
+      let t0 = CACurrentMediaTime()
+      let c0 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+      var totalW: Double = 0
+      for s in samples {
+        let attr = NSAttributedString(string: s, attributes: [.font: f])
+        let line = CTLineCreateWithAttributedString(attr)
+        totalW += CTLineGetTypographicBounds(line, nil, nil, nil)
+      }
+      let c1 = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+      let dtMs = (CACurrentMediaTime() - t0) * 1000.0
+      let cpuMs = Double(c1 &- c0) / 1_000_000.0
+      let _ = totalW
+      return String(format: "%@:%.1f/%.1f", label, dtMs, cpuMs)
+    }
+
+    let rSys = measure("Sys", font: UIFont.systemFont(ofSize: 14))
+    let rPf = measure("PF", font: UIFont(name: "PingFangSC-Regular", size: 14))
+    let rHt = measure("HT", font: UIFont(name: "STHeitiSC-Light", size: 14))
+    let rHr = measure("HR", font: UIFont(name: "HiraginoSans-W3", size: 14))
+
+    let cjkFamilies = UIFont.familyNames.filter { name in
+      let low = name.lowercased()
+      return low.contains("pingfang") || low.contains("heiti")
+        || low.contains("hiragino") || low.contains("song")
+        || low.contains("kai") || low.contains("chinese")
+        || low.contains("hans") || low.contains("cjk")
+    }.sorted().prefix(8).joined(separator: ",")
+
+    return "CT(w/c) \(rSys) \(rPf) \(rHt) \(rHr)\nCJK:\(cjkFamilies)"
+  }
+
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
     case "getDisplayInfo":
@@ -125,8 +165,11 @@ final class ScrollDiagPlugin: NSObject, FlutterPlugin {
         "dlHz": measuredHz,
         "dlTargetHz": lastTargetHz,
         "dlMaxMs": maxIntervalMs,
+        "threadCpuClockId": Int(CLOCK_THREAD_CPUTIME_ID.rawValue),
       ]
       result(info)
+    case "benchCoreText":
+      result(benchCoreText())
     case "setHighRefreshLock":
       let enabled = (call.arguments as? Bool) ?? false
       setHighRefreshLock(enabled)
@@ -139,4 +182,5 @@ final class ScrollDiagPlugin: NSObject, FlutterPlugin {
     }
   }
 }
+
 

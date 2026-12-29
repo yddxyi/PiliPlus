@@ -165,7 +165,20 @@ class ScaledWidgetsFlutterBinding extends WidgetsFlutterBinding {
       buildOwner!.buildScope(rootElement!);
     }
     final t1 = sw.elapsedMicroseconds;
+    TextPainter.diagCreateUs = 0;
+    TextPainter.diagLayoutUs = 0;
+    TextPainter.diagLayoutCount = 0;
+    TextPainter.diagEnabled = true;
+    SliverMultiBoxAdaptorElement.diagCreateChildUs = 0;
+    SliverMultiBoxAdaptorElement.diagCreateChildCount = 0;
+    SliverMultiBoxAdaptorElement.diagRemoveChildUs = 0;
+    SliverMultiBoxAdaptorElement.diagRemoveChildCount = 0;
+    SliverMultiBoxAdaptorElement.diagEnabled = true;
+    final cpu0 = FramePhaseProfiler.threadCpuNs();
     rootPipelineOwner.flushLayout();
+    final cpu1 = FramePhaseProfiler.threadCpuNs();
+    TextPainter.diagEnabled = false;
+    SliverMultiBoxAdaptorElement.diagEnabled = false;
     final t2 = sw.elapsedMicroseconds;
     rootPipelineOwner.flushCompositingBits();
     rootPipelineOwner.flushPaint();
@@ -187,6 +200,14 @@ class ScaledWidgetsFlutterBinding extends WidgetsFlutterBinding {
     FramePhaseProfiler.recordDrawPhases(
       buildUs: t1,
       layoutUs: t2 - t1,
+      layoutCpuUs: cpu1 >= cpu0 ? (cpu1 - cpu0) ~/ 1000 : -1,
+      chBuildUs: SliverMultiBoxAdaptorElement.diagCreateChildUs,
+      chBuildCount: SliverMultiBoxAdaptorElement.diagCreateChildCount,
+      chRemoveUs: SliverMultiBoxAdaptorElement.diagRemoveChildUs,
+      chRemoveCount: SliverMultiBoxAdaptorElement.diagRemoveChildCount,
+      txtCreateUs: TextPainter.diagCreateUs,
+      txtLayoutUs: TextPainter.diagLayoutUs,
+      txtCount: TextPainter.diagLayoutCount,
       paintUs: t3 - t2,
       compositeUs: t4 - t3,
       semanticsUs: t5 - t4,

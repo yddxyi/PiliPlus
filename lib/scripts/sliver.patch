@@ -1,8 +1,66 @@
 diff --git a/packages/flutter/lib/src/widgets/sliver.dart b/packages/flutter/lib/src/widgets/sliver.dart
-index 88577aca9b5..40506736b10 100644
+index f2a956b..3a40d90 100644
 --- a/packages/flutter/lib/src/widgets/sliver.dart
 +++ b/packages/flutter/lib/src/widgets/sliver.dart
-@@ -1667,6 +1667,8 @@ class SliverConstrainedCrossAxis extends StatelessWidget {
+@@ -928,6 +928,11 @@ class SliverGrid extends SliverMultiBoxAdaptorWidget {
+ /// the children of subclasses of [RenderSliverMultiBoxAdaptor].
+ class SliverMultiBoxAdaptorElement extends RenderObjectElement
+     implements RenderSliverBoxChildManager {
++  static bool diagEnabled = false;
++  static int diagCreateChildUs = 0;
++  static int diagCreateChildCount = 0;
++  static int diagRemoveChildUs = 0;
++  static int diagRemoveChildCount = 0;
+   /// Creates an element that lazily builds children for the given widget.
+   ///
+   /// If `replaceMovedChildren` is set to true, a new child is proactively
+@@ -1064,6 +1069,10 @@ class SliverMultiBoxAdaptorElement extends RenderObjectElement
+   @override
+   void createChild(int index, {required RenderBox? after}) {
+     assert(_currentlyUpdatingChildIndex == null);
++    Stopwatch? diagSw;
++    if (diagEnabled) {
++      diagSw = Stopwatch()..start();
++    }
+     owner!.buildScope(this, () {
+       final insertFirst = after == null;
+       assert(insertFirst || _childElements[index - 1] != null);
+@@ -1084,6 +1093,11 @@ class SliverMultiBoxAdaptorElement extends RenderObjectElement
+         _childElements.remove(index);
+       }
+     });
++    if (diagSw != null) {
++      diagSw.stop();
++      diagCreateChildUs += diagSw.elapsedMicroseconds;
++      diagCreateChildCount++;
++    }
+   }
+ 
+   @override
+@@ -1109,6 +1123,10 @@ class SliverMultiBoxAdaptorElement extends RenderObjectElement
+ 
+   @override
+   void removeChild(RenderBox child) {
++    Stopwatch? diagSw;
++    if (diagEnabled) {
++      diagSw = Stopwatch()..start();
++    }
+     final int index = renderObject.indexOf(child);
+     assert(_currentlyUpdatingChildIndex == null);
+     assert(index >= 0);
+@@ -1124,6 +1142,11 @@ class SliverMultiBoxAdaptorElement extends RenderObjectElement
+       _childElements.remove(index);
+       assert(!_childElements.containsKey(index));
+     });
++    if (diagSw != null) {
++      diagSw.stop();
++      diagRemoveChildUs += diagSw.elapsedMicroseconds;
++      diagRemoveChildCount++;
++    }
+   }
+ 
+   static double _extrapolateMaxScrollOffset(
+@@ -1648,6 +1671,8 @@ class SliverConstrainedCrossAxis extends StatelessWidget {
    }
  }
  
@@ -11,7 +69,7 @@ index 88577aca9b5..40506736b10 100644
  class _SliverZeroFlexParentDataWidget extends ParentDataWidget<SliverPhysicalParentData> {
    const _SliverZeroFlexParentDataWidget({required Widget sliver}) : super(child: sliver);
  
-@@ -1689,6 +1691,8 @@ class _SliverZeroFlexParentDataWidget extends ParentDataWidget<SliverPhysicalPar
+@@ -1670,6 +1695,8 @@ class _SliverZeroFlexParentDataWidget extends ParentDataWidget<SliverPhysicalPar
    Type get debugTypicalAncestorWidgetClass => SliverCrossAxisGroup;
  }
  
