@@ -3,9 +3,110 @@ import 'dart:io' show Platform;
 import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:flutter/gestures.dart' show GestureBinding;
+import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/semantics.dart' show SemanticsBinding;
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
+
+abstract final class IosScrollDiagFlags {
+  static bool disableImages = false;
+  static bool disableFade = false;
+  static bool disableResize = false;
+}
+
+abstract final class FramePhaseProfiler {
+  static int maxBeginUs = 0;
+  static int maxBuildUs = 0;
+  static int maxLayoutUs = 0;
+  static int maxPaintUs = 0;
+  static int maxCompositeUs = 0;
+  static int maxSemanticsUs = 0;
+  static int maxFinalizeUs = 0;
+  static int maxPostUs = 0;
+  static int maxDartTotalUs = 0;
+
+  // Snapshot of the single worst Dart frame since last reset.
+  static int _curBeginUs = 0;
+  static int _curBuildUs = 0;
+  static int _curLayoutUs = 0;
+  static int _curPaintUs = 0;
+  static int _curCompositeUs = 0;
+  static int _curSemanticsUs = 0;
+  static int _curFinalizeUs = 0;
+
+  static int worstBeginUs = 0;
+  static int worstBuildUs = 0;
+  static int worstLayoutUs = 0;
+  static int worstPaintUs = 0;
+  static int worstCompositeUs = 0;
+  static int worstSemanticsUs = 0;
+  static int worstFinalizeUs = 0;
+  static int worstPostUs = 0;
+
+  static void recordBegin(int us) {
+    _curBeginUs = us;
+    if (us > maxBeginUs) maxBeginUs = us;
+  }
+
+  static void recordDrawPhases({
+    required int buildUs,
+    required int layoutUs,
+    required int paintUs,
+    required int compositeUs,
+    required int semanticsUs,
+    required int finalizeUs,
+  }) {
+    _curBuildUs = buildUs;
+    _curLayoutUs = layoutUs;
+    _curPaintUs = paintUs;
+    _curCompositeUs = compositeUs;
+    _curSemanticsUs = semanticsUs;
+    _curFinalizeUs = finalizeUs;
+    if (buildUs > maxBuildUs) maxBuildUs = buildUs;
+    if (layoutUs > maxLayoutUs) maxLayoutUs = layoutUs;
+    if (paintUs > maxPaintUs) maxPaintUs = paintUs;
+    if (compositeUs > maxCompositeUs) maxCompositeUs = compositeUs;
+    if (semanticsUs > maxSemanticsUs) maxSemanticsUs = semanticsUs;
+    if (finalizeUs > maxFinalizeUs) maxFinalizeUs = finalizeUs;
+  }
+
+  static void recordPostAndTotal(int postUs, int drawTotalUs) {
+    if (postUs > maxPostUs) maxPostUs = postUs;
+    final total = _curBeginUs + drawTotalUs;
+    if (total > maxDartTotalUs) {
+      maxDartTotalUs = total;
+      worstBeginUs = _curBeginUs;
+      worstBuildUs = _curBuildUs;
+      worstLayoutUs = _curLayoutUs;
+      worstPaintUs = _curPaintUs;
+      worstCompositeUs = _curCompositeUs;
+      worstSemanticsUs = _curSemanticsUs;
+      worstFinalizeUs = _curFinalizeUs;
+      worstPostUs = postUs;
+    }
+  }
+
+  static void reset() {
+    maxBeginUs = 0;
+    maxBuildUs = 0;
+    maxLayoutUs = 0;
+    maxPaintUs = 0;
+    maxCompositeUs = 0;
+    maxSemanticsUs = 0;
+    maxFinalizeUs = 0;
+    maxPostUs = 0;
+    maxDartTotalUs = 0;
+    worstBeginUs = 0;
+    worstBuildUs = 0;
+    worstLayoutUs = 0;
+    worstPaintUs = 0;
+    worstCompositeUs = 0;
+    worstSemanticsUs = 0;
+    worstFinalizeUs = 0;
+    worstPostUs = 0;
+  }
+}
 
 class _ClampingScrollBehavior extends MaterialScrollBehavior {
   const _ClampingScrollBehavior();
@@ -31,11 +132,18 @@ class _DiagSnapshot {
     this.dtAvgMs = 0,
     this.dtMaxMs = 0,
     this.screenMaxHz = 0,
-    this.lowPower = false,
-    this.thermal = 0,
-    this.dlHz = 0,
-    this.dlTargetHz = 0,
-    this.dlMaxMs = 0,
+    this.semEnabled = false,
+    this.imgCount = 0,
+    this.imgMb = 0,
+    this.dartMaxMs = 0,
+    this.maxBgnMs = 0,
+    this.maxBldMs = 0,
+    this.maxLayMs = 0,
+    this.maxPntMs = 0,
+    this.maxCmpMs = 0,
+    this.maxSemMs = 0,
+    this.maxFinMs = 0,
+    this.maxPostMs = 0,
   });
 
   final double fps;
@@ -51,11 +159,18 @@ class _DiagSnapshot {
   final double dtAvgMs;
   final double dtMaxMs;
   final int screenMaxHz;
-  final bool lowPower;
-  final int thermal;
-  final int dlHz;
-  final int dlTargetHz;
-  final double dlMaxMs;
+  final bool semEnabled;
+  final int imgCount;
+  final double imgMb;
+  final double dartMaxMs;
+  final double maxBgnMs;
+  final double maxBldMs;
+  final double maxLayMs;
+  final double maxPntMs;
+  final double maxCmpMs;
+  final double maxSemMs;
+  final double maxFinMs;
+  final double maxPostMs;
 }
 
 class IosScrollDiagOverlay extends StatefulWidget {
@@ -81,6 +196,9 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
   bool _lock120 = false;
   bool _resampling = false;
   bool _clamping = false;
+  bool _noImg = false;
+  bool _noFade = false;
+  bool _noResize = false;
   bool _showPerfOverlay = false;
 
   int _lastVsyncUs = 0;
@@ -99,15 +217,9 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
   int _dtCount = 0;
   double _dtMaxMs = 0;
 
-  // Rolling recent active-scroll frame intervals for live FPS readout.
   final List<double> _recentDtMs = <double>[];
 
-  int _screenMaxHz = 0;
-  bool _lowPower = false;
-  int _thermal = 0;
-  int _dlHz = 0;
-  int _dlTargetHz = 0;
-  double _dlMaxMs = 0;
+  int _screenMaxHz = 120;
 
   @override
   void initState() {
@@ -133,12 +245,7 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
         'getDisplayInfo',
       );
       if (raw == null || !mounted) return;
-      _screenMaxHz = (raw['maxHz'] as num?)?.toInt() ?? 0;
-      _lowPower = (raw['lowPower'] as bool?) ?? false;
-      _thermal = (raw['thermal'] as num?)?.toInt() ?? 0;
-      _dlHz = (raw['dlHz'] as num?)?.toInt() ?? 0;
-      _dlTargetHz = (raw['dlTargetHz'] as num?)?.toInt() ?? 0;
-      _dlMaxMs = (raw['dlMaxMs'] as num?)?.toDouble() ?? 0;
+      _screenMaxHz = (raw['maxHz'] as num?)?.toInt() ?? 120;
       _publishNow();
     } catch (_) {}
   }
@@ -160,7 +267,6 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
 
       if (_lastVsyncUs > 0 && vsyncUs > _lastVsyncUs) {
         final dtMs = (vsyncUs - _lastVsyncUs) / 1000.0;
-        // Ignore idle gaps between separate scroll gestures (> 120ms).
         if (dtMs > 0.5 && dtMs < 120.0) {
           _dtCount++;
           _dtSumMs += dtMs;
@@ -180,7 +286,6 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
     if (nowMs - _lastPublishMs >= 500) {
       _lastPublishMs = nowMs;
       _publishNow();
-      unawaited(_refreshNativeInfo());
     }
   }
 
@@ -194,6 +299,7 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
       final avg = sum / _recentDtMs.length;
       if (avg > 0) fps = 1000.0 / avg;
     }
+    final cache = PaintingBinding.instance.imageCache;
     _stats.value = _DiagSnapshot(
       fps: fps,
       frames: _totalFrames,
@@ -208,11 +314,18 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
       dtAvgMs: _dtCount > 0 ? _dtSumMs / _dtCount : 0,
       dtMaxMs: _dtMaxMs,
       screenMaxHz: _screenMaxHz,
-      lowPower: _lowPower,
-      thermal: _thermal,
-      dlHz: _dlHz,
-      dlTargetHz: _dlTargetHz,
-      dlMaxMs: _dlMaxMs,
+      semEnabled: SemanticsBinding.instance.semanticsEnabled,
+      imgCount: cache.currentSize,
+      imgMb: cache.currentSizeBytes / (1024 * 1024),
+      dartMaxMs: FramePhaseProfiler.maxDartTotalUs / 1000.0,
+      maxBgnMs: FramePhaseProfiler.maxBeginUs / 1000.0,
+      maxBldMs: FramePhaseProfiler.maxBuildUs / 1000.0,
+      maxLayMs: FramePhaseProfiler.maxLayoutUs / 1000.0,
+      maxPntMs: FramePhaseProfiler.maxPaintUs / 1000.0,
+      maxCmpMs: FramePhaseProfiler.maxCompositeUs / 1000.0,
+      maxSemMs: FramePhaseProfiler.maxSemanticsUs / 1000.0,
+      maxFinMs: FramePhaseProfiler.maxFinalizeUs / 1000.0,
+      maxPostMs: FramePhaseProfiler.maxPostUs / 1000.0,
     );
   }
 
@@ -231,7 +344,7 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
     _dtMaxMs = 0;
     _lastVsyncUs = 0;
     _recentDtMs.clear();
-    _dlMaxMs = 0;
+    FramePhaseProfiler.reset();
     unawaited(_channel.invokeMethod<void>('resetNativeMax'));
     _publishNow();
   }
@@ -243,7 +356,6 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
       await _channel.invokeMethod<void>('setHighRefreshLock', next);
     } catch (_) {}
     _resetCounters();
-    await _refreshNativeInfo();
   }
 
   void _toggleResampling() {
@@ -258,6 +370,27 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
     _resetCounters();
   }
 
+  void _toggleNoImg() {
+    final next = !_noImg;
+    IosScrollDiagFlags.disableImages = next;
+    setState(() => _noImg = next);
+    _resetCounters();
+  }
+
+  void _toggleNoFade() {
+    final next = !_noFade;
+    IosScrollDiagFlags.disableFade = next;
+    setState(() => _noFade = next);
+    _resetCounters();
+  }
+
+  void _toggleNoResize() {
+    final next = !_noResize;
+    IosScrollDiagFlags.disableResize = next;
+    setState(() => _noResize = next);
+    _resetCounters();
+  }
+
   void _togglePerfOverlay() {
     setState(() => _showPerfOverlay = !_showPerfOverlay);
   }
@@ -266,10 +399,10 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
           color: active ? const Color(0xFF1E88E5) : const Color(0x44FFFFFF),
-          borderRadius: const BorderRadius.all(Radius.circular(6)),
+          borderRadius: const BorderRadius.all(Radius.circular(5)),
         ),
         child: Text(
           label,
@@ -321,13 +454,13 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
                     ? (s.jank11 * 100.0 / s.frames)
                     : 0.0;
                 return Container(
-                  constraints: const BoxConstraints(maxWidth: 270),
+                  constraints: const BoxConstraints(maxWidth: 290),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 5,
                   ),
                   decoration: const BoxDecoration(
-                    color: Color(0xCC000000),
+                    color: Color(0xD9000000),
                     borderRadius: BorderRadius.all(Radius.circular(8)),
                   ),
                   child: Column(
@@ -337,10 +470,10 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
                       GestureDetector(
                         onTap: () => setState(() => _expanded = !_expanded),
                         child: Text(
-                          'FPS:${s.fps.toStringAsFixed(0)}/${s.screenMaxHz}Hz '
+                          'FPS:${s.fps.toStringAsFixed(0)}/${s.screenMaxHz} '
                           'UI:${s.uiMaxMs.toStringAsFixed(1)} '
+                          'Dart:${s.dartMaxMs.toStringAsFixed(1)} '
                           'GPU:${s.gpuMaxMs.toStringAsFixed(1)} '
-                          'dt:${s.dtMaxMs.toStringAsFixed(1)}ms '
                           '[${_expanded ? "-" : "+"}]',
                           style: const TextStyle(
                             color: Color(0xFF76FF03),
@@ -354,18 +487,23 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
                       if (_expanded) ...[
                         const SizedBox(height: 3),
                         Text(
-                          'UI avg/max: ${s.uiAvgMs.toStringAsFixed(1)}/${s.uiMaxMs.toStringAsFixed(1)}ms | '
-                          'GPU: ${s.gpuAvgMs.toStringAsFixed(1)}/${s.gpuMaxMs.toStringAsFixed(1)}ms\n'
-                          'dt avg/max: ${s.dtAvgMs.toStringAsFixed(1)}/${s.dtMaxMs.toStringAsFixed(1)}ms | '
-                          'vsync: ${s.vsyncAvgMs.toStringAsFixed(1)}/${s.vsyncMaxMs.toStringAsFixed(1)}ms\n'
-                          'Jank(>11.5ms): ${s.jank11}/${s.frames} (${jankPct.toStringAsFixed(1)}%) '
-                          '>20ms:${s.jank20}\n'
-                          'LP:${s.lowPower ? "Y" : "N"} Th:${s.thermal} '
-                          'DL:${s.dlHz}Hz(tgt:${s.dlTargetHz} max:${s.dlMaxMs.toStringAsFixed(1)}ms)',
+                          'UI:${s.uiAvgMs.toStringAsFixed(1)}/${s.uiMaxMs.toStringAsFixed(1)} '
+                          'dt:${s.dtAvgMs.toStringAsFixed(1)}/${s.dtMaxMs.toStringAsFixed(1)} '
+                          'J:${s.jank11}/${s.frames}(${jankPct.toStringAsFixed(1)}%) >20:${s.jank20}\n'
+                          'MAX Bgn:${s.maxBgnMs.toStringAsFixed(1)} '
+                          'Bld:${s.maxBldMs.toStringAsFixed(1)} '
+                          'Lay:${s.maxLayMs.toStringAsFixed(1)} '
+                          'Pnt:${s.maxPntMs.toStringAsFixed(1)}\n'
+                          'MAX Cmp:${s.maxCmpMs.toStringAsFixed(1)} '
+                          'Sem:${s.maxSemMs.toStringAsFixed(1)} '
+                          'Fin:${s.maxFinMs.toStringAsFixed(1)} '
+                          'Pst:${s.maxPostMs.toStringAsFixed(1)}\n'
+                          'SemOn:${s.semEnabled ? "Y" : "N"} '
+                          'Img:${s.imgCount}(${s.imgMb.toStringAsFixed(1)}MB)',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 9.5,
-                            height: 1.25,
+                            height: 1.28,
                             fontFamily: 'Courier',
                             decoration: TextDecoration.none,
                           ),
@@ -375,6 +513,9 @@ class _IosScrollDiagOverlayState extends State<IosScrollDiagOverlay> {
                           spacing: 4,
                           runSpacing: 4,
                           children: [
+                            _chip('NoImg', _noImg, _toggleNoImg),
+                            _chip('NoFade', _noFade, _toggleNoFade),
+                            _chip('NoResize', _noResize, _toggleNoResize),
                             _chip('120Hz', _lock120, _toggleLock120),
                             _chip('Resample', _resampling, _toggleResampling),
                             _chip('Clamping', _clamping, _toggleClamping),

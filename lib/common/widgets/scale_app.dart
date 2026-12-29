@@ -1,7 +1,10 @@
 import 'dart:async' show scheduleMicrotask;
 import 'dart:collection' show Queue;
+import 'dart:io' show Platform;
 import 'dart:ui' show PointerDataPacket;
 
+import 'package:PiliPlus/common/widgets/ios_scroll_diag.dart'
+    show FramePhaseProfiler;
 import 'package:flutter/gestures.dart' show PointerEventConverter;
 import 'package:flutter/rendering.dart' show RenderView, ViewConfiguration;
 import 'package:flutter/widgets.dart';
@@ -118,5 +121,76 @@ class ScaledWidgetsFlutterBinding extends WidgetsFlutterBinding {
     while (_pendingPointerEvents.isNotEmpty) {
       handlePointerEvent(_pendingPointerEvents.removeFirst());
     }
+  }
+
+  bool _firstFrameDone = false;
+  int _lastDrawCoreUs = 0;
+
+  @override
+  void handleBeginFrame(Duration? rawTimeStamp) {
+    if (!Platform.isIOS) {
+      super.handleBeginFrame(rawTimeStamp);
+      return;
+    }
+    final sw = Stopwatch()..start();
+    super.handleBeginFrame(rawTimeStamp);
+    sw.stop();
+    FramePhaseProfiler.recordBegin(sw.elapsedMicroseconds);
+  }
+
+  @override
+  void handleDrawFrame() {
+    if (!Platform.isIOS) {
+      super.handleDrawFrame();
+      return;
+    }
+    _lastDrawCoreUs = 0;
+    final sw = Stopwatch()..start();
+    super.handleDrawFrame();
+    sw.stop();
+    final totalUs = sw.elapsedMicroseconds;
+    final postUs = totalUs > _lastDrawCoreUs ? totalUs - _lastDrawCoreUs : 0;
+    FramePhaseProfiler.recordPostAndTotal(postUs, totalUs);
+  }
+
+  @override
+  void drawFrame() {
+    if (!Platform.isIOS || !_firstFrameDone) {
+      _firstFrameDone = true;
+      super.drawFrame();
+      return;
+    }
+    final sw = Stopwatch()..start();
+    if (rootElement != null) {
+      buildOwner!.buildScope(rootElement!);
+    }
+    final t1 = sw.elapsedMicroseconds;
+    rootPipelineOwner.flushLayout();
+    final t2 = sw.elapsedMicroseconds;
+    rootPipelineOwner.flushCompositingBits();
+    rootPipelineOwner.flushPaint();
+    final t3 = sw.elapsedMicroseconds;
+    if (sendFramesToEngine) {
+      for (final renderView in renderViews) {
+        renderView.compositeFrame();
+      }
+    }
+    final t4 = sw.elapsedMicroseconds;
+    if (sendFramesToEngine) {
+      rootPipelineOwner.flushSemantics();
+    }
+    final t5 = sw.elapsedMicroseconds;
+    buildOwner!.finalizeTree();
+    final t6 = sw.elapsedMicroseconds;
+    sw.stop();
+    _lastDrawCoreUs = t6;
+    FramePhaseProfiler.recordDrawPhases(
+      buildUs: t1,
+      layoutUs: t2 - t1,
+      paintUs: t3 - t2,
+      compositeUs: t4 - t3,
+      semanticsUs: t5 - t4,
+      finalizeUs: t6 - t5,
+    );
   }
 }
