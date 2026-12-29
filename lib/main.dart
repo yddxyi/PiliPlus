@@ -4,7 +4,6 @@ import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/widgets/back_detector.dart';
 import 'package:PiliPlus/common/widgets/custom_toast.dart';
-import 'package:PiliPlus/common/widgets/ios_scroll_diag.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
 import 'package:PiliPlus/common/widgets/scale_app.dart';
 import 'package:PiliPlus/common/widgets/scroll_behavior.dart';
@@ -356,8 +355,6 @@ class MyApp extends StatelessWidget {
         onBack: _onBack,
         child: child,
       );
-    } else if (Platform.isIOS) {
-      child = IosScrollDiagOverlay(child: child);
     }
     tmpPadding = null;
     return child;

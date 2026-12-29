@@ -1,7 +1,5 @@
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
-import 'package:PiliPlus/common/widgets/ios_scroll_diag.dart'
-    show IosScrollDiagFlags;
 import 'package:PiliPlus/models/common/image_type.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/image_utils.dart';
@@ -62,12 +60,6 @@ class NetworkImgLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (IosScrollDiagFlags.disableImages) {
-      return ColoredBox(
-        color: ColorScheme.of(context).onInverseSurface.withValues(alpha: 0.4),
-        child: SizedBox(width: width, height: height),
-      );
-    }
     final isEmote = type == .emote;
     final isAvatar = type == .avatar;
     if (src?.isNotEmpty == true) {
@@ -90,19 +82,16 @@ class NetworkImgLayer extends StatelessWidget {
     required bool isEmote,
     required bool isAvatar,
   }) {
-    final effectiveFade = IosScrollDiagFlags.disableFade
-        ? Duration.zero
-        : fadeInDuration;
     return CachedNetworkImage(
       gaplessPlayback: true,
-      isCacheWidth: IosScrollDiagFlags.disableResize ? false : isCacheWidth,
+      isCacheWidth: isCacheWidth,
       imageUrl: ImageUtils.thumbnailUrl(src, quality: quality),
       width: width,
       height: height,
       fit: fit,
       alignment: alignment,
-      fadeInDuration: effectiveFade,
-      fadeOutDuration: effectiveFade,
+      fadeInDuration: fadeInDuration,
+      fadeOutDuration: fadeInDuration,
       filterQuality: .low,
       placeholder: (_, _) => placeHolder != null
           ? placeHolder!()

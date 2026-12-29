@@ -1,59 +1,12 @@
 diff --git a/packages/flutter/lib/src/painting/text_painter.dart b/packages/flutter/lib/src/painting/text_painter.dart
-index bc29305..f85a3b7 100644
+index 037d8fc2cf9..42a28620196 100644
 --- a/packages/flutter/lib/src/painting/text_painter.dart
 +++ b/packages/flutter/lib/src/painting/text_painter.dart
-@@ -772,6 +772,12 @@ class TextPainter {
+@@ -743,6 +743,7 @@ class TextPainter {
    bool _debugNeedsRelayout = true;
    // The result of the most recent `layout` call.
    _TextPainterLayoutCacheWithOffset? _layoutCache;
 +  _TextPainterLayoutCacheWithOffset? get layoutCache => _layoutCache;
-+
-+  static bool diagEnabled = false;
-+  static int diagCreateUs = 0;
-+  static int diagLayoutUs = 0;
-+  static int diagLayoutCount = 0;
  
    // Whether _layoutCache contains outdated paint information and needs to be
    // updated before painting.
-@@ -1310,8 +1316,22 @@ class TextPainter {
-     //    the paragraph rebuilds is unnecessary)
-     // 2. the user could be measuring the text layout so `paint` will never be
-     //    called.
--    final ui.Paragraph paragraph = (cachedLayout?.paragraph ?? _createParagraph(text))
--      ..layout(ui.ParagraphConstraints(width: layoutMaxWidth));
-+    final ui.Paragraph paragraph;
-+    if (diagEnabled) {
-+      final sw = Stopwatch()..start();
-+      paragraph = cachedLayout?.paragraph ?? _createParagraph(text);
-+      final t1 = sw.elapsedMicroseconds;
-+      paragraph.layout(ui.ParagraphConstraints(width: layoutMaxWidth));
-+      sw.stop();
-+      if (cachedLayout?.paragraph == null) {
-+        diagCreateUs += t1;
-+      }
-+      diagLayoutUs += sw.elapsedMicroseconds - t1;
-+      diagLayoutCount++;
-+    } else {
-+      paragraph = (cachedLayout?.paragraph ?? _createParagraph(text))
-+        ..layout(ui.ParagraphConstraints(width: layoutMaxWidth));
-+    }
-     final layout = _TextLayout._(paragraph, textDirection, this);
-     final double contentWidth = layout._contentWidthFor(minWidth, maxWidth, textWidthBasis);
- 
-@@ -1322,7 +1342,15 @@ class TextPainter {
-     if (adjustedMaxWidth == null && minWidth.isFinite) {
-       assert(maxWidth.isInfinite);
-       final double newInputWidth = layout.maxIntrinsicLineExtent;
--      paragraph.layout(ui.ParagraphConstraints(width: newInputWidth));
-+      if (diagEnabled) {
-+        final sw2 = Stopwatch()..start();
-+        paragraph.layout(ui.ParagraphConstraints(width: newInputWidth));
-+        sw2.stop();
-+        diagLayoutUs += sw2.elapsedMicroseconds;
-+        diagLayoutCount++;
-+      } else {
-+        paragraph.layout(ui.ParagraphConstraints(width: newInputWidth));
-+      }
-       newLayoutCache = _TextPainterLayoutCacheWithOffset(
-         layout,
-         paintOffsetAlignment,
