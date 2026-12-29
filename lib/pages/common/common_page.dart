@@ -67,12 +67,15 @@ abstract class CommonPageState<T extends StatefulWidget> extends State<T> {
 
     final metrics = notification.metrics;
     if (metrics.axis == .horizontal) return false;
+    if (metrics.maxScrollExtent <= 0.0) return false;
 
     if (notification is ScrollUpdateNotification) {
       if (notification.dragDetails == null) return false;
       final pixel = metrics.pixels;
       final scrollDelta = notification.scrollDelta ?? 0;
+      if (scrollDelta == 0) return false;
       if (pixel < 0.0 && scrollDelta > 0) return false;
+      if (pixel > metrics.maxScrollExtent && scrollDelta < 0) return false;
       if (needsCorrection) {
         final value = _barOffset!.value;
         final newValue = clampDouble(
@@ -83,7 +86,8 @@ abstract class CommonPageState<T extends StatefulWidget> extends State<T> {
         final offset = value - newValue;
         if (offset != 0) {
           _barOffset!.value = newValue;
-          if (pixel < 0.0 && scrollDelta < 0.0 && value > 0.0) {
+          if ((pixel < 0.0 && scrollDelta < 0.0 && value > 0.0) ||
+              pixel > metrics.maxScrollExtent) {
             return false;
           }
           Scrollable.of(notification.context!).position.correctBy(offset);

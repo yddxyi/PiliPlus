@@ -46,7 +46,7 @@ class SimpleScaffold extends StatelessWidget {
       child: ScaffoldLayout(
         fab: fab,
         appBar: appBar,
-        body: body,
+        body: RepaintBoundary(child: body),
         extendBodyBehindAppBar: extendBodyBehindAppBar,
       ),
     );

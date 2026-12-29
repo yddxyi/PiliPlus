@@ -52,16 +52,15 @@ class _LivePageState extends State<LivePage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Container(
-      clipBehavior: Clip.hardEdge,
-      margin: const EdgeInsets.symmetric(horizontal: Style.safeSpace),
-      decoration: const BoxDecoration(borderRadius: Style.mdRadius),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Style.safeSpace),
       child: refreshIndicator(
         key: controller.refreshKey,
         onRefresh: controller.onRefresh,
         child: CustomScrollView(
           controller: controller.scrollController,
           physics: const AlwaysScrollableScrollPhysics(),
+          cacheExtent: 600,
           slivers: [
             Obx(() => _buildTop(controller.topState.value)),
             Obx(() => _buildBody(controller.loadingState.value)),

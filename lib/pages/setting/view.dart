@@ -162,6 +162,8 @@ class _SettingPageState extends State<SettingPage> {
       color: theme.colorScheme.outline,
     );
     return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      cacheExtent: 500,
       slivers: [
         SliverList.list(
           children: [

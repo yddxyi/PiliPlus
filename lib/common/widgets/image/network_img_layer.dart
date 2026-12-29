@@ -91,6 +91,7 @@ class NetworkImgLayer extends StatelessWidget {
       fit: fit,
       alignment: alignment,
       fadeInDuration: fadeInDuration,
+      fadeOutDuration: fadeInDuration,
       filterQuality: .low,
       placeholder: (_, _) => placeHolder != null
           ? placeHolder!()

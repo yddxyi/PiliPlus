@@ -897,20 +897,30 @@ NormalModel _useSSDModel() {
   );
 }
 
+(int, Object, Brightness)? _cachedThemeTrailingKey;
+ColorScheme? _cachedThemeTrailingScheme;
+
 Widget _themeTrailing(ThemeData theme) {
   if (Pref.dynamicColor) {
     return Icon(Icons.color_lens_rounded, color: theme.colorScheme.primary);
   }
   final customColor = Pref.customColor;
-  final color =
-      colorThemeTypes.elementAtOrNull(customColor)?.color ?? Color(customColor);
+  final variant = Pref.schemeVariant;
+  final brightness = theme.brightness;
+  final key = (customColor, variant, brightness);
+  ColorScheme? scheme = _cachedThemeTrailingScheme;
+  if (_cachedThemeTrailingKey != key || scheme == null) {
+    final color =
+        colorThemeTypes.elementAtOrNull(customColor)?.color ??
+        Color(customColor);
+    scheme = color.asColorSchemeSeed(variant, brightness);
+    _cachedThemeTrailingKey = key;
+    _cachedThemeTrailingScheme = scheme;
+  }
   return SizedBox.square(
     dimension: 20,
     child: ColorPalette(
-      colorScheme: color.asColorSchemeSeed(
-        Pref.schemeVariant,
-        theme.brightness,
-      ),
+      colorScheme: scheme,
       selected: false,
       showBgColor: false,
     ),

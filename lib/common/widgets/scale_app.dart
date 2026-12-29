@@ -96,7 +96,9 @@ class ScaledWidgetsFlutterBinding extends WidgetsFlutterBinding {
     }
   }
 
-  double _devicePixelRatioForView(int viewId) => devicePixelRatioScaled;
+  double? _devicePixelRatioForView(int viewId) => devicePixelRatioScaled > 0
+      ? devicePixelRatioScaled
+      : platformDispatcher.view(id: viewId)?.devicePixelRatio;
 
   /// Dispatch a [PointerCancelEvent] for the given pointer soon.
   ///

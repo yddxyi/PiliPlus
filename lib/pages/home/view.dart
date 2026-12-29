@@ -77,13 +77,15 @@ class _HomePageState extends CommonPageState<HomePage>
     return Column(
       children: [
         if (!_mainController.useSideBar && MediaQuery.isPortraitOf(context))
-          customAppBar(),
-        tabBar,
+          RepaintBoundary(child: customAppBar()),
+        RepaintBoundary(child: tabBar),
         Expanded(
-          child: onBuild(
-            tabBarView(
-              controller: _homeController.tabController,
-              children: _homeController.tabs.map((e) => e.page).toList(),
+          child: RepaintBoundary(
+            child: onBuild(
+              tabBarView(
+                controller: _homeController.tabController,
+                children: _homeController.tabs.map((e) => e.page).toList(),
+              ),
             ),
           ),
         ),

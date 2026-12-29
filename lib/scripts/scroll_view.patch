@@ -25,13 +25,13 @@ index ac854f7de8f..fdeba1a88f5 100644
    ScrollHoldController? _hold;
  
 +  bool _isDyAllowed(double dy) {
-+    return position.viewportDimension - dy > 30;
++    return position.viewportDimension - dy > 20;
 +  }
 +
    void _handleDragDown(DragDownDetails details) {
      assert(_drag == null);
      assert(_hold == null);
-@@ -2553,3 +2559,39 @@ class _HorizontalInnerDimensionState extends ScrollableState {
+@@ -2553,3 +2559,55 @@ class _HorizontalInnerDimensionState extends ScrollableState {
      return _configuration.buildOverscrollIndicator(context, child, details);
    }
  }
@@ -48,11 +48,27 @@ index ac854f7de8f..fdeba1a88f5 100644
 +  IsDyAllowed? isDyAllowed;
 +
 +  bool _isDyAllowed = true;
++  bool _hasActivePointer = false;
 +
 +  @override
 +  bool isPointerAllowed(PointerEvent event) {
-+    _isDyAllowed = isDyAllowed?.call(event.localPosition.dy) ?? true;
++    if (!_hasActivePointer) {
++      _isDyAllowed = isDyAllowed?.call(event.localPosition.dy) ?? true;
++    }
 +    return super.isPointerAllowed(event);
++  }
++
++  @override
++  void addAllowedPointer(PointerDownEvent event) {
++    _hasActivePointer = true;
++    super.addAllowedPointer(event);
++  }
++
++  @override
++  void didStopTrackingLastPointer(int pointer) {
++    _hasActivePointer = false;
++    _isDyAllowed = true;
++    super.didStopTrackingLastPointer(pointer);
 +  }
 +
 +  @override

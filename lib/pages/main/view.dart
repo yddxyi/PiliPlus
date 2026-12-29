@@ -338,10 +338,12 @@ class _MainAppState extends PopScopeState<MainApp>
     if (_mainController.useBottomNav) {
       bottomNav = _bottomNav;
       if (bottomNav != null) {
-        bottomNav = MediaQuery.removePadding(
-          context: context,
-          removeTop: true,
-          child: bottomNav,
+        bottomNav = RepaintBoundary(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: bottomNav,
+          ),
         );
       }
       padding = _padding.copyWith(bottom: 0);
