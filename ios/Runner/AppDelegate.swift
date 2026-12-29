@@ -1,4 +1,5 @@
 import Flutter
+import QuartzCore
 import UIKit
 
 @main
@@ -16,5 +17,126 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PipPlugin") {
       PipPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "ScrollDiagPlugin") {
+      ScrollDiagPlugin.register(with: registrar)
+    }
   }
 }
+
+final class ScrollDiagPlugin: NSObject, FlutterPlugin {
+  private static let channelName = "com.example.piliplus/scroll_diag"
+
+  private var displayLink: CADisplayLink?
+  private var lock120Enabled = false
+  private var lastTickTimestamp: CFTimeInterval = 0
+  private var windowStart: CFTimeInterval = 0
+  private var tickCount: Int = 0
+  private var measuredHz: Int = 0
+  private var maxIntervalMs: Double = 0
+  private var lastTargetHz: Int = 0
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: channelName,
+      binaryMessenger: registrar.messenger()
+    )
+    let instance = ScrollDiagPlugin()
+    registrar.addMethodCallDelegate(instance, channel: channel)
+  }
+
+  private func currentMaxHz() -> Int {
+    if #available(iOS 13.0, *) {
+      for scene in UIApplication.shared.connectedScenes {
+        if let windowScene = scene as? UIWindowScene,
+          windowScene.activationState == .foregroundActive
+        {
+          return windowScene.screen.maximumFramesPerSecond
+        }
+      }
+    }
+    return UIScreen.main.maximumFramesPerSecond
+  }
+
+  private func setHighRefreshLock(_ enabled: Bool) {
+    lock120Enabled = enabled
+    if enabled {
+      guard displayLink == nil else { return }
+      let maxHz = Float(max(currentMaxHz(), 60))
+      let link = CADisplayLink(target: self, selector: #selector(onTick(_:)))
+      if #available(iOS 15.0, *) {
+        link.preferredFrameRateRange = CAFrameRateRange(
+          minimum: maxHz,
+          maximum: maxHz,
+          preferred: maxHz
+        )
+      } else {
+        link.preferredFramesPerSecond = Int(maxHz)
+      }
+      lastTickTimestamp = 0
+      windowStart = CACurrentMediaTime()
+      tickCount = 0
+      measuredHz = 0
+      maxIntervalMs = 0
+      lastTargetHz = 0
+      link.add(to: .main, forMode: .common)
+      displayLink = link
+    } else {
+      displayLink?.invalidate()
+      displayLink = nil
+      lastTickTimestamp = 0
+      tickCount = 0
+      measuredHz = 0
+      maxIntervalMs = 0
+      lastTargetHz = 0
+    }
+  }
+
+  @objc private func onTick(_ link: CADisplayLink) {
+    let ts = link.timestamp
+    if lastTickTimestamp > 0 && ts > lastTickTimestamp {
+      let dtMs = (ts - lastTickTimestamp) * 1000.0
+      if dtMs > maxIntervalMs {
+        maxIntervalMs = dtMs
+      }
+    }
+    lastTickTimestamp = ts
+
+    let targetDt = link.targetTimestamp - ts
+    if targetDt > 0 {
+      lastTargetHz = Int((1.0 / targetDt).rounded())
+    }
+
+    tickCount += 1
+    if ts - windowStart >= 1.0 {
+      measuredHz = tickCount
+      tickCount = 0
+      windowStart = ts
+    }
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "getDisplayInfo":
+      let info: [String: Any] = [
+        "maxHz": currentMaxHz(),
+        "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
+        "thermal": ProcessInfo.processInfo.thermalState.rawValue,
+        "lock120": lock120Enabled,
+        "dlHz": measuredHz,
+        "dlTargetHz": lastTargetHz,
+        "dlMaxMs": maxIntervalMs,
+      ]
+      result(info)
+    case "setHighRefreshLock":
+      let enabled = (call.arguments as? Bool) ?? false
+      setHighRefreshLock(enabled)
+      result(nil)
+    case "resetNativeMax":
+      maxIntervalMs = 0
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
